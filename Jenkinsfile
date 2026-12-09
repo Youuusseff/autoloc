@@ -25,19 +25,21 @@ pipeline {
             }
         }
 
+
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube') {
                     script {
                         if (isUnix()) {
-                            sh 'sh ./mvnw sonar:sonar -Dsonar.projectKey=springboot-app'
+                            sh 'sh ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=springboot-app'
                         } else {
-                            bat 'mvnw.cmd sonar:sonar -Dsonar.projectKey=springboot-app'
+                            bat 'mvnw.cmd org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=springboot-app'
                         }
                     }
                 }
             }
         }
+
 
         stage('Quality Gate') {
             steps {
