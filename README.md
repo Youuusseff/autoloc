@@ -107,7 +107,7 @@ src/main/java/tn/esprit/autoloc/
 └── AutolocApplication.java
 src/main/resources/
 └── application*.properties
-src/test/java/    Application context test
+src/test/java/    Unit tests and optional application context test
 ```
 
 ## Build
@@ -116,4 +116,47 @@ src/test/java/    Application context test
 .\mvnw.cmd package
 ```
 
-The project contains a Spring Boot context-load test under `src/test/java`. Run the test suite with `./mvnw test` (or `mvnw.cmd test` on Windows); the application requires a reachable, configured MySQL database when its persistence context starts.
+## Tests unitaires
+
+Les tests utilisent JUnit Jupiter et Mockito, fournis par les dépendances de test Spring Boot existantes. Ils ne démarrent ni Spring, ni serveur HTTP, ni MySQL : les repositories et les services appelés sont simulés.
+
+```bash
+# Tests seuls (Linux/macOS)
+sh ./mvnw test
+
+# Même vérification que Jenkins : nettoyage, tests et construction du JAR
+sh ./mvnw --batch-mode --no-transfer-progress clean verify
+```
+
+Sous Windows : `mvnw.cmd test` ou `mvnw.cmd --batch-mode --no-transfer-progress clean verify`.
+
+La suite comprend 155 tests répartis dans 19 classes :
+
+| Couche | Couverture |
+|---|---|
+| Neuf services | Création, modification, liste remplie/vide, recherche existante/absente, suppression et propagation d'une erreur de persistance |
+| Neuf contrôleurs | Réponses 200/204/404, corps retourné, priorité de l'identifiant de l'URL sur celui du corps, absence de modification/suppression pour une ressource inconnue |
+| Initialisation | Trois véhicules de démonstration si la base est vide ; aucune insertion si elle contient déjà des données |
+
+Les tests des contrôleurs appellent directement les méthodes Java ; ils ne vérifient pas le routage HTTP, la sérialisation JSON ou les relations JPA. Les rapports XML et texte sont générés dans `target/surefire-reports/`. Maven échoue si aucun test n'est détecté.
+
+Le test de démarrage existant est conservé dans `AutolocApplicationIT`. Il est exclu de la suite unitaire par la convention de nommage Surefire et se lance explicitement avec une base MySQL de test configurée :
+
+```bash
+sh ./mvnw -Dtest=AutolocApplicationIT test
+```
+
+Ce test démarre le contexte complet, y compris l'initialisation des données. Utiliser une base dédiée aux tests via les variables `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD`.
+
+## Exécution dans Jenkins
+
+Le `Jenkinsfile` à la racine fournit un pipeline déclaratif pour Linux/macOS ou Windows. Il exécute `clean verify`, puis publie les rapports JUnit même si les tests échouent. Un échec de test fait échouer le build ; l'absence de rapports est également une erreur.
+
+Pour l'utiliser :
+
+1. Versionner et pousser les changements dans votre dépôt Git.
+2. Dans Jenkins, créer un job **Pipeline** avec **Pipeline script from SCM** (ou un **Multibranch Pipeline**), sélectionner le dépôt et la branche, puis indiquer `Jenkinsfile` comme chemin du script.
+3. Utiliser un agent avec Git, un JDK 17 ou supérieur et `JAVA_HOME` correctement configuré. Maven est téléchargé par le wrapper ; MySQL n'est pas nécessaire pour ce pipeline. Sur Unix, le wrapper peut utiliser `curl` ou `wget` pour télécharger Maven, avec un repli sur le JDK.
+4. Installer les plugins Jenkins Pipeline et JUnit, puis lancer **Build Now**. Les résultats apparaissent dans **Test Result**. Un webhook peut ensuite déclencher le job à chaque push.
+
+L'agent doit pouvoir accéder aux dépôts Maven lors du premier téléchargement. Aucun nom d'installation JDK/Maven propre à un serveur Jenkins n'est imposé dans le pipeline.
